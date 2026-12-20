@@ -1,0 +1,98 @@
+
+# Create your models here.
+from django.conf import settings
+from django.db import models
+
+
+class Wallet(models.Model):
+    TYPES = [
+        ('cash', 'Espèces'),
+        ('ccp', 'CCP'),
+        ('bank', 'Banque'),
+    ]
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='wallets',
+    )
+    name = models.CharField(max_length=100)
+    type = models.CharField(max_length=10, choices=TYPES)
+    initial_balance = models.DecimalField(
+        max_digits=12, decimal_places=2, default=0
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return self.name
+
+
+class Category(models.Model):
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name='categories',
+    )
+    name_ar = models.CharField(max_length=100)
+    name_fr = models.CharField(max_length=100)
+    icon = models.CharField(max_length=50, blank=True)
+    color = models.CharField(max_length=7, blank=True)
+
+    def __str__(self):
+        return self.name_fr
+
+    
+
+class Transaction(models.Model):
+    TYPES = [
+        ('income', 'Revenu'),
+        ('expense', 'Dépense'),
+    ]
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='transactions',
+    )
+    wallet = models.ForeignKey(
+        Wallet,
+        on_delete=models.CASCADE,
+        related_name='transactions',
+    )
+    category = models.ForeignKey(
+        Category,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='transactions',
+    )
+    type = models.CharField(max_length=7, choices=TYPES)
+    amount = models.DecimalField(max_digits=12, decimal_places=2)
+    label = models.CharField(max_length=255)
+    date = models.DateField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"{self.label} ({self.amount})"
+
+
+class Budget(models.Model):
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='budgets',
+    )
+    category = models.ForeignKey(
+        Category,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name='budgets',
+    )
+    amount = models.DecimalField(max_digits=12, decimal_places=2)
+    month = models.DateField()
+
+    def __str__(self):
+        return f"Budget {self.month:%Y-%m} ({self.amount})"
