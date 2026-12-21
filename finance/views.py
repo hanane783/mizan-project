@@ -1,14 +1,19 @@
 
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.utils import OpenApiParameter, extend_schema
+from rest_framework.pagination import PageNumberPagination
+
 from rest_framework import permissions, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from .models import Category, Transaction, Wallet
+from .serializers import (
+    CategorySerializer,
+    TransactionSerializer,
+    WalletSerializer,
+)
 
-
-from .models import Category, Wallet
-from .serializers import CategorySerializer, WalletSerializer
 
 
 
@@ -92,4 +97,96 @@ class CategoryDetailView(APIView):
         category.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
 
+class TransactionPagination(PageNumberPagination):
+    page_size = 20
+    page_size_query_param = 'page_size'
+    max_page_size = 100
+
+
+class TransactionListView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    @extend_schema(
+        parameters=[
+            OpenApiParameter('type', str, description='income ou expense'),
+            OpenApiParameter('wallet', int, description='ID du portefeuille'),
+            OpenApiParameter('category', int, description='ID de la catégorie'),
+            OpenApiParameter('date_from', str, description='YYYY-MM-DD'),
+            OpenApiParameter('date_to', str, description='YYYY-MM-DD'),
+            OpenApiParameter('search', str, description='Recherche dans le libellé'),
+            OpenApiParameter('page', int, description='Numéro de page'),
+            OpenApiParameter('page_size', int, description='Taille de page (max 100)'),
+        ],
+        responses=TransactionSerializer(many=True),
+    )
+    def get(self, request):
+        transactions = Transaction.objects.filter(user=request.user)
+        params = request.query_params
+
+        if params.get('type'):
+            transactions = transactions.filter(type=params['type'])
+        if params.get('wallet'):
+            transactions = transactions.filter(wallet_id=params['wallet'])
+        if params.get('category'):
+            transactions = transactions.filter(category_id=params['category'])
+        if params.get('date_from'):
+            transactions = transactions.filter(date__gte=params['date_from'])
+        if params.get('date_to'):
+            transactions = transactions.filter(date__lte=params['date_to'])
+        if params.get('search'):
+            transactions = transactions.filter(label__icontains=params['search'])
+
+    
+        transactions = transactions.order_by('-date', '-id')
+        paginator = TransactionPagination()
+        page = paginator.paginate_queryset(transactions, request)
+        serializer = TransactionSerializer(
+            page, many=True, context={'request': request}
+        )
+        return paginator.get_paginated_response(serializer.data)
+
+
+
+    @extend_schema(
+        request=TransactionSerializer, responses={201: TransactionSerializer}
+    )
+    def post(self, request):
+        serializer = TransactionSerializer(
+            data=request.data, context={'request': request}
+        )
+        serializer.is_valid(raise_exception=True)
+        serializer.save(user=request.user)
+        return Response(serializer.data, status=status.HTTP_201_CREATED)
+
+class TransactionDetailView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get_transaction(self, request, pk):
+        return get_object_or_404(Transaction, pk=pk, user=request.user)
+
+    @extend_schema(responses=TransactionSerializer)
+    def get(self, request, pk):
+        transaction = self.get_transaction(request, pk)
+        return Response(
+            TransactionSerializer(transaction, context={'request': request}).data
+        )
+
+    @extend_schema(request=TransactionSerializer, responses=TransactionSerializer)
+    def patch(self, request, pk):
+        transaction = self.get_transaction(request, pk)
+        serializer = TransactionSerializer(
+            transaction,
+            data=request.data,
+            partial=True,
+            context={'request': request},
+        )
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(serializer.data)
+
+    @extend_schema(responses={204: None})
+    def delete(self, request, pk):
+        transaction = self.get_transaction(request, pk)
+        transaction.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
 

@@ -1,7 +1,9 @@
-from django.db.models import Sum
+
+from django.db.models import Q, Sum
 from rest_framework import serializers
 
-from .models import Category, Wallet
+from .models import Category, Transaction, Wallet
+
 
 
 class WalletSerializer(serializers.ModelSerializer):
@@ -42,3 +44,32 @@ class CategorySerializer(serializers.ModelSerializer):
 
     def get_is_default(self, obj):
         return obj.user_id is None
+
+class TransactionSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Transaction
+        fields = (
+            'id', 'wallet', 'category', 'type',
+            'amount', 'label', 'date', 'created_at',
+        )
+        read_only_fields = ('id', 'created_at')
+
+    def validate_amount(self, value):
+        if value <= 0:
+            raise serializers.ValidationError(
+                "Le montant doit être positif."
+            )
+        return value
+
+    def validate_wallet(self, wallet):
+        user = self.context['request'].user
+        if wallet.user != user:
+            raise serializers.ValidationError("Portefeuille invalide.")
+        return wallet
+
+    def validate_category(self, category):
+        user = self.context['request'].user
+        if category is not None and category.user_id not in (None, user.id):
+            raise serializers.ValidationError("Catégorie invalide.")
+        return category
+

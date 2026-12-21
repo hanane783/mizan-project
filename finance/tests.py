@@ -66,4 +66,86 @@ class FinanceTests(APITestCase):
         })
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
 
+    def make_wallet(self, user=None):
+        return Wallet.objects.create(
+            user=user or self.user, name='Cash', type='cash', initial_balance=1000
+        )
+
+    def test_create_transaction(self):
+        wallet = self.make_wallet()
+        response = self.client.post(reverse('transaction-list'), {
+            'wallet': wallet.id, 'type': 'expense', 'amount': '500',
+            'label': 'Yassir', 'date': '2026-12-21',
+        })
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(Transaction.objects.get().user, self.user)
+
+    def test_cannot_use_other_user_wallet(self):
+        wallet = self.make_wallet(user=self.other)
+        response = self.client.post(reverse('transaction-list'), {
+            'wallet': wallet.id, 'type': 'expense', 'amount': '500',
+            'label': 'Hack', 'date': '2026-12-21',
+        })
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_negative_amount_rejected(self):
+        wallet = self.make_wallet()
+        response = self.client.post(reverse('transaction-list'), {
+            'wallet': wallet.id, 'type': 'expense', 'amount': '-5',
+            'label': 'X', 'date': '2026-12-21',
+        })
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_filter_and_search(self):
+        wallet = self.make_wallet()
+        Transaction.objects.create(
+            user=self.user, wallet=wallet, type='expense',
+            amount=500, label='Yassir', date='2026-12-20',
+        )
+        Transaction.objects.create(
+            user=self.user, wallet=wallet, type='income',
+            amount=2000, label='Salaire', date='2026-12-21',
+        )
+        url = reverse('transaction-list')
+        r = self.client.get(url, {'type': 'expense'})
+        self.assertEqual(r.data['count'], 1)
+        r = self.client.get(url, {'search': 'sal'})
+        self.assertEqual(r.data['count'], 1)
+        r = self.client.get(url, {'date_from': '2026-12-21'})
+        self.assertEqual(r.data['count'], 1)
+
+    def test_pagination(self):
+        wallet = self.make_wallet()
+        for i in range(3):
+            Transaction.objects.create(
+                user=self.user, wallet=wallet, type='expense',
+                amount=10, label=f'T{i}', date='2026-12-21',
+            )
+        r = self.client.get(reverse('transaction-list'), {'page_size': 2})
+        self.assertEqual(r.data['count'], 3)
+        self.assertEqual(len(r.data['results']), 2)
+        self.assertIsNotNone(r.data['next'])
+
+    def test_update_and_delete_transaction(self):
+        wallet = self.make_wallet()
+        t = Transaction.objects.create(
+            user=self.user, wallet=wallet, type='expense',
+            amount=100, label='A', date='2026-12-21',
+        )
+        url = reverse('transaction-detail', args=[t.id])
+        r = self.client.patch(url, {'amount': '700'})
+        self.assertEqual(r.status_code, status.HTTP_200_OK)
+        self.assertEqual(float(r.data['amount']), 700.0)
+        r = self.client.delete(url)
+        self.assertEqual(r.status_code, status.HTTP_204_NO_CONTENT)
+
+    def test_cannot_access_other_user_transaction(self):
+        wallet = self.make_wallet(user=self.other)
+        t = Transaction.objects.create(
+            user=self.other, wallet=wallet, type='expense',
+            amount=100, label='A', date='2026-12-21',
+        )
+        r = self.client.get(reverse('transaction-detail', args=[t.id]))
+        self.assertEqual(r.status_code, status.HTTP_404_NOT_FOUND)
+
 
