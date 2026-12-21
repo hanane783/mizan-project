@@ -149,3 +149,95 @@ class FinanceTests(APITestCase):
         self.assertEqual(r.status_code, status.HTTP_404_NOT_FOUND)
 
 
+
+    def test_create_general_budget_normalizes_month(self):
+        response = self.client.post(reverse('budget-list'), {
+            'amount': '20000', 'month': '2026-12-15',
+        })
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(response.data['month'], '2026-12-01')
+
+    def test_budget_spent_remaining_percentage(self):
+        wallet = self.make_wallet()
+        Transaction.objects.create(
+            user=self.user, wallet=wallet, type='expense',
+            amount=500, label='Yassir', date='2026-12-10',
+        )
+        Transaction.objects.create(
+            user=self.user, wallet=wallet, type='income',
+            amount=3000, label='Salaire', date='2026-12-11',
+        )
+        Transaction.objects.create(
+            user=self.user, wallet=wallet, type='expense',
+            amount=999, label='Autre mois', date='2026-11-10',
+        )
+        r = self.client.post(reverse('budget-list'), {
+            'amount': '1000', 'month': '2026-12-01',
+        })
+        self.assertEqual(float(r.data['spent']), 500.0)
+        self.assertEqual(float(r.data['remaining']), 500.0)
+        self.assertEqual(r.data['percentage'], 50.0)
+
+    def test_category_budget_counts_only_that_category(self):
+        wallet = self.make_wallet()
+        cat = Category.objects.create(name_ar='نقل', name_fr='Transport')
+        other_cat = Category.objects.create(name_ar='طعام', name_fr='Alim')
+        Transaction.objects.create(
+            user=self.user, wallet=wallet, category=cat, type='expense',
+            amount=300, label='Bus', date='2026-12-10',
+        )
+        Transaction.objects.create(
+            user=self.user, wallet=wallet, category=other_cat, type='expense',
+            amount=700, label='Pain', date='2026-12-10',
+        )
+        r = self.client.post(reverse('budget-list'), {
+            'category': cat.id, 'amount': '1000', 'month': '2026-12-01',
+        })
+        self.assertEqual(float(r.data['spent']), 300.0)
+
+    def test_budget_negative_amount_rejected(self):
+        r = self.client.post(reverse('budget-list'), {
+            'amount': '-5', 'month': '2026-12-01',
+        })
+        self.assertEqual(r.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_cannot_use_other_user_category(self):
+        cat = Category.objects.create(
+            user=self.other, name_ar='س', name_fr='Secret'
+        )
+        r = self.client.post(reverse('budget-list'), {
+            'category': cat.id, 'amount': '1000', 'month': '2026-12-01',
+        })
+        self.assertEqual(r.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_budget_month_filter(self):
+        self.client.post(reverse('budget-list'), {
+            'amount': '1000', 'month': '2026-12-01',
+        })
+        self.client.post(reverse('budget-list'), {
+            'amount': '1000', 'month': '2026-11-01',
+        })
+        r = self.client.get(reverse('budget-list'), {'month': '2026-12-15'})
+        self.assertEqual(len(r.data), 1)
+
+    def test_budget_update_delete_and_isolation(self):
+        r = self.client.post(reverse('budget-list'), {
+            'amount': '1000', 'month': '2026-12-01',
+        })
+        url = reverse('budget-detail', args=[r.data['id']])
+        r = self.client.patch(url, {'amount': '2000'})
+        self.assertEqual(r.status_code, status.HTTP_200_OK)
+        self.assertEqual(float(r.data['amount']), 2000.0)
+        self.assertEqual(
+            self.client.delete(url).status_code, status.HTTP_204_NO_CONTENT
+        )
+
+    def test_cannot_access_other_user_budget(self):
+        from .models import Budget
+        b = Budget.objects.create(
+            user=self.other, amount=100, month='2026-12-01'
+        )
+        r = self.client.get(reverse('budget-detail', args=[b.id]))
+        self.assertEqual(r.status_code, status.HTTP_404_NOT_FOUND)
+
+

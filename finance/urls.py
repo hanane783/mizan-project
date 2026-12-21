@@ -8,6 +8,10 @@ from .views import (
     TransactionDetailView,
     WalletDetailView,
     WalletListView,
+    BudgetListView,
+    BudgetDetailView,
+
+
 )
 
 
@@ -18,5 +22,9 @@ urlpatterns = [
     path('categories/<int:pk>/', CategoryDetailView.as_view(), name='category-detail'),
     path('transactions/', TransactionListView.as_view(), name='transaction-list'),
     path('transactions/<int:pk>/', TransactionDetailView.as_view(), name='transaction-detail'),
+    path('budgets/', BudgetListView.as_view(), name='budget-list'),
+    path('budgets/<int:pk>/', BudgetDetailView.as_view(), name='budget-detail'),
+
+
 
 ]

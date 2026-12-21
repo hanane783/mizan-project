@@ -7,11 +7,12 @@ from rest_framework.pagination import PageNumberPagination
 from rest_framework import permissions, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from .models import Category, Transaction, Wallet
+from .models import Category, Transaction, Wallet,Budget
 from .serializers import (
     CategorySerializer,
     TransactionSerializer,
     WalletSerializer,
+    BudgetSerializer,
 )
 
 
@@ -188,5 +189,69 @@ class TransactionDetailView(APIView):
     def delete(self, request, pk):
         transaction = self.get_transaction(request, pk)
         transaction.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+
+class BudgetListView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    @extend_schema(
+        parameters=[
+            OpenApiParameter('month', str, description='YYYY-MM-DD (n\'importe quel jour du mois)'),
+        ],
+        responses=BudgetSerializer(many=True),
+    )
+    def get(self, request):
+        budgets = Budget.objects.filter(user=request.user)
+        month = request.query_params.get('month')
+        if month:
+            budgets = budgets.filter(month=month[:7] + '-01')
+        budgets = budgets.order_by('-month', 'id')
+        serializer = BudgetSerializer(
+            budgets, many=True, context={'request': request}
+        )
+        return Response(serializer.data)
+
+    @extend_schema(request=BudgetSerializer, responses={201: BudgetSerializer})
+    def post(self, request):
+        serializer = BudgetSerializer(
+            data=request.data, context={'request': request}
+        )
+        serializer.is_valid(raise_exception=True)
+        serializer.save(user=request.user)
+        return Response(serializer.data, status=status.HTTP_201_CREATED)
+
+
+
+class BudgetDetailView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get_budget(self, request, pk):
+        return get_object_or_404(Budget, pk=pk, user=request.user)
+
+    @extend_schema(responses=BudgetSerializer)
+    def get(self, request, pk):
+        budget = self.get_budget(request, pk)
+        serializer = BudgetSerializer(budget, context={'request': request})
+        return Response(serializer.data)
+
+    @extend_schema(request=BudgetSerializer, responses=BudgetSerializer)
+    def patch(self, request, pk):
+        budget = self.get_budget(request, pk)
+        serializer = BudgetSerializer(
+            budget,
+            data=request.data,
+            partial=True,
+            context={'request': request},
+        )
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(serializer.data)
+
+    @extend_schema(responses={204: None})
+    def delete(self, request, pk):
+        budget = self.get_budget(request, pk)
+        budget.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
 
