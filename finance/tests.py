@@ -5,6 +5,10 @@ from rest_framework.test import APITestCase
 from users.models import User
 
 from .models import Category, Transaction, Wallet
+from datetime import date
+
+from .models import RecurringPayment
+from .recurring import next_date, process_due_payments
 
 
 class FinanceTests(APITestCase):
@@ -287,4 +291,55 @@ class FinanceTests(APITestCase):
         r = self.client.get(reverse('report-summary'), {'month': '2026-12'})
         self.assertEqual(float(r.data['income']), 0.0)
 
+
+
+    def test_next_date_rules(self):
+        self.assertEqual(next_date(date(2026, 12, 1), 'weekly'), date(2026, 12, 8))
+        self.assertEqual(next_date(date(2026, 12, 25), 'monthly'), date(2027, 1, 25))
+        self.assertEqual(next_date(date(2026, 1, 31), 'monthly'), date(2026, 2, 28))
+        self.assertEqual(next_date(date(2026, 3, 10), 'yearly'), date(2027, 3, 10))
+
+    def test_process_due_creates_transaction_and_advances(self):
+        wallet = self.make_wallet()
+        p = RecurringPayment.objects.create(
+            user=self.user, wallet=wallet, type='expense', amount=30000,
+            label='Loyer', frequency='monthly', next_due_date=date(2026, 12, 25),
+        )
+        created = process_due_payments(today=date(2026, 12, 25))
+        self.assertEqual(created, 1)
+        self.assertEqual(Transaction.objects.count(), 1)
+        p.refresh_from_db()
+        self.assertEqual(p.next_due_date, date(2027, 1, 25))
+
+    def test_process_due_is_idempotent(self):
+        wallet = self.make_wallet()
+        RecurringPayment.objects.create(
+            user=self.user, wallet=wallet, type='expense', amount=100,
+            label='Abo', frequency='monthly', next_due_date=date(2026, 12, 25),
+        )
+        process_due_payments(today=date(2026, 12, 25))
+        process_due_payments(today=date(2026, 12, 25))
+        self.assertEqual(Transaction.objects.count(), 1)
+
+    def test_process_due_catches_up_missed_cycles(self):
+        wallet = self.make_wallet()
+        RecurringPayment.objects.create(
+            user=self.user, wallet=wallet, type='expense', amount=100,
+            label='Abo', frequency='weekly', next_due_date=date(2026, 12, 1),
+        )
+        created = process_due_payments(today=date(2026, 12, 15))
+        self.assertEqual(created, 3)  # 1 و8 و15
+
+    def test_inactive_or_future_payment_skipped(self):
+        wallet = self.make_wallet()
+        RecurringPayment.objects.create(
+            user=self.user, wallet=wallet, type='expense', amount=100,
+            label='Off', frequency='monthly', next_due_date=date(2026, 12, 1),
+            is_active=False,
+        )
+        RecurringPayment.objects.create(
+            user=self.user, wallet=wallet, type='expense', amount=100,
+            label='Future', frequency='monthly', next_due_date=date(2027, 1, 1),
+        )
+        self.assertEqual(process_due_payments(today=date(2026, 12, 25)), 0)
 

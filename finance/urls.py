@@ -16,6 +16,9 @@ from .views import (
     WalletListView,
     BudgetListView,
     BudgetDetailView,
+    RecurringPaymentDetailView,
+    RecurringPaymentListView,
+
 
     
 
@@ -35,6 +38,9 @@ urlpatterns = [
     path('reports/summary/', ReportSummaryView.as_view(), name='report-summary'),
     path('reports/by-category/', ReportByCategoryView.as_view(), name='report-by-category'),
     path('reports/evolution/', ReportEvolutionView.as_view(), name='report-evolution'),
+    path('recurring/', RecurringPaymentListView.as_view(), name='recurring-list'),
+    path('recurring/<int:pk>/', RecurringPaymentDetailView.as_view(), name='recurring-detail'),
+
 
 
 

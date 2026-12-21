@@ -148,3 +148,14 @@ SIMPLE_JWT = {
     'ACCESS_TOKEN_LIFETIME': timedelta(minutes=60),
     'REFRESH_TOKEN_LIFETIME': timedelta(days=7),
 }
+
+from celery.schedules import crontab
+
+CELERY_BROKER_URL = env('CELERY_BROKER_URL', default='redis://redis:6379/0')
+CELERY_TIMEZONE = 'Africa/Algiers'
+CELERY_BEAT_SCHEDULE = {
+    'process-recurring-payments': {
+        'task': 'finance.tasks.process_recurring_payments',
+        'schedule': crontab(hour=0, minute=5),
+    },
+}

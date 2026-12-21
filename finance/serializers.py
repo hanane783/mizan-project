@@ -3,7 +3,7 @@ from django.db.models import Q, Sum
 from rest_framework import serializers
 
 
-from .models import Budget, Category, Transaction, Wallet
+from .models import Budget, Category, Transaction,RecurringPayment, Wallet
 
 
 
@@ -118,6 +118,33 @@ class BudgetSerializer(serializers.ModelSerializer):
 
     def validate_month(self, value):
         return value.replace(day=1)
+
+    def validate_category(self, category):
+        user = self.context['request'].user
+        if category is not None and category.user_id not in (None, user.id):
+            raise serializers.ValidationError("Catégorie invalide.")
+        return category
+
+
+class RecurringPaymentSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = RecurringPayment
+        fields = (
+            'id', 'wallet', 'category', 'type', 'amount', 'label',
+            'frequency', 'next_due_date', 'is_active', 'created_at',
+        )
+        read_only_fields = ('id', 'created_at')
+
+    def validate_amount(self, value):
+        if value <= 0:
+            raise serializers.ValidationError("Le montant doit être positif.")
+        return value
+
+    def validate_wallet(self, wallet):
+        user = self.context['request'].user
+        if wallet.user != user:
+            raise serializers.ValidationError("Portefeuille invalide.")
+        return wallet
 
     def validate_category(self, category):
         user = self.context['request'].user

@@ -96,3 +96,41 @@ class Budget(models.Model):
 
     def __str__(self):
         return f"Budget {self.month:%Y-%m} ({self.amount})"
+
+
+class RecurringPayment(models.Model):
+    FREQUENCIES = [
+        ('weekly', 'Hebdomadaire'),
+        ('monthly', 'Mensuel'),
+        ('yearly', 'Annuel'),
+    ]
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='recurring_payments',
+    )
+    wallet = models.ForeignKey(
+        Wallet,
+        on_delete=models.CASCADE,
+        related_name='recurring_payments',
+    )
+    category = models.ForeignKey(
+        Category,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='recurring_payments',
+    )
+    type = models.CharField(
+        max_length=7, choices=Transaction.TYPES, default='expense'
+    )
+    amount = models.DecimalField(max_digits=12, decimal_places=2)
+    label = models.CharField(max_length=255)
+    frequency = models.CharField(max_length=10, choices=FREQUENCIES)
+    next_due_date = models.DateField()
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"{self.label} ({self.frequency})"

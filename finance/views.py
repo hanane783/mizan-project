@@ -7,12 +7,14 @@ from rest_framework.pagination import PageNumberPagination
 from rest_framework import permissions, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from .models import Category, Transaction, Wallet,Budget
+
+from .models import Budget, Category, RecurringPayment, Transaction, Wallet
 from .serializers import (
+    BudgetSerializer,
     CategorySerializer,
+    RecurringPaymentSerializer,
     TransactionSerializer,
     WalletSerializer,
-    BudgetSerializer,
 )
 
 
@@ -255,3 +257,61 @@ class BudgetDetailView(APIView):
         budget.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
 
+
+
+class RecurringPaymentListView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    @extend_schema(responses=RecurringPaymentSerializer(many=True))
+    def get(self, request):
+        items = RecurringPayment.objects.filter(
+            user=request.user
+        ).order_by('next_due_date', 'id')
+        serializer = RecurringPaymentSerializer(
+            items, many=True, context={'request': request}
+        )
+        return Response(serializer.data)
+
+    @extend_schema(
+        request=RecurringPaymentSerializer,
+        responses={201: RecurringPaymentSerializer},
+    )
+    def post(self, request):
+        serializer = RecurringPaymentSerializer(
+            data=request.data, context={'request': request}
+        )
+        serializer.is_valid(raise_exception=True)
+        serializer.save(user=request.user)
+        return Response(serializer.data, status=status.HTTP_201_CREATED)
+
+
+class RecurringPaymentDetailView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get_item(self, request, pk):
+        return get_object_or_404(RecurringPayment, pk=pk, user=request.user)
+
+    @extend_schema(responses=RecurringPaymentSerializer)
+    def get(self, request, pk):
+        item = self.get_item(request, pk)
+        return Response(
+            RecurringPaymentSerializer(item, context={'request': request}).data
+        )
+
+    @extend_schema(
+        request=RecurringPaymentSerializer, responses=RecurringPaymentSerializer
+    )
+    def patch(self, request, pk):
+        item = self.get_item(request, pk)
+        serializer = RecurringPaymentSerializer(
+            item, data=request.data, partial=True, context={'request': request}
+        )
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(serializer.data)
+
+    @extend_schema(responses={204: None})
+    def delete(self, request, pk):
+        item = self.get_item(request, pk)
+        item.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)

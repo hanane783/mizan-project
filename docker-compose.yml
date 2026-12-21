@@ -5,6 +5,9 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
 
+  redis:
+    image: redis:7
+
   web:
     build: .
     command: python manage.py runserver 0.0.0.0:8000
@@ -15,6 +18,27 @@ services:
     env_file: .env
     depends_on:
       - db
+      - redis
+
+  worker:
+    build: .
+    command: celery -A config worker -l info
+    volumes:
+      - .:/app
+    env_file: .env
+    depends_on:
+      - db
+      - redis
+
+  beat:
+    build: .
+    command: celery -A config beat -l info
+    volumes:
+      - .:/app
+    env_file: .env
+    depends_on:
+      - db
+      - redis
 
 volumes:
   pgdata:
