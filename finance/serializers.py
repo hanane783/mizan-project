@@ -21,6 +21,14 @@ class WalletSerializer(serializers.ModelSerializer):
             total=Sum('amount')
         )['total'] or 0
         return obj.initial_balance + income - expense
+    
+    def validate_initial_balance(self, value):
+        if value < 0:
+            raise serializers.ValidationError(
+                "L'initial balance ne peut pas être négatif."
+            )
+        return value
+
 
 
 

@@ -60,3 +60,10 @@ class FinanceTests(APITestCase):
         response = self.client.delete(reverse('category-detail', args=[cat.id]))
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
 
+    def test_negative_initial_balance_rejected(self):
+        response = self.client.post(reverse('wallet-list'), {
+            'name': 'Neg', 'type': 'cash', 'initial_balance': '-100',
+        })
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+

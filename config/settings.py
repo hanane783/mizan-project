@@ -12,6 +12,8 @@ https://docs.djangoproject.com/en/6.1/ref/settings/
 
 from pathlib import Path
 import environ
+from datetime import timedelta
+
 
 env = environ.Env()
 environ.Env.read_env()
@@ -141,4 +143,8 @@ SPECTACULAR_SETTINGS = {
     'TITLE': 'Mizan API',
     'DESCRIPTION': 'API de gestion des finances personnelles',
     'VERSION': '1.0.0',
+}
+SIMPLE_JWT = {
+    'ACCESS_TOKEN_LIFETIME': timedelta(minutes=60),
+    'REFRESH_TOKEN_LIFETIME': timedelta(days=7),
 }
