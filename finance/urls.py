@@ -1,4 +1,10 @@
 from django.urls import path
+from .reports import (
+    ReportByCategoryView,
+    ReportEvolutionView,
+    ReportSummaryView,
+)
+
 
 
 from .views import (
@@ -10,6 +16,8 @@ from .views import (
     WalletListView,
     BudgetListView,
     BudgetDetailView,
+
+    
 
 
 )
@@ -24,6 +32,11 @@ urlpatterns = [
     path('transactions/<int:pk>/', TransactionDetailView.as_view(), name='transaction-detail'),
     path('budgets/', BudgetListView.as_view(), name='budget-list'),
     path('budgets/<int:pk>/', BudgetDetailView.as_view(), name='budget-detail'),
+    path('reports/summary/', ReportSummaryView.as_view(), name='report-summary'),
+    path('reports/by-category/', ReportByCategoryView.as_view(), name='report-by-category'),
+    path('reports/evolution/', ReportEvolutionView.as_view(), name='report-evolution'),
+
+
 
 
 

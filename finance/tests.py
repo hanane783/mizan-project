@@ -241,3 +241,50 @@ class FinanceTests(APITestCase):
         self.assertEqual(r.status_code, status.HTTP_404_NOT_FOUND)
 
 
+    def test_report_summary(self):
+        wallet = self.make_wallet()
+        Transaction.objects.create(
+            user=self.user, wallet=wallet, type='income',
+            amount=700, label='Salaire', date='2026-12-10',
+        )
+        Transaction.objects.create(
+            user=self.user, wallet=wallet, type='expense',
+            amount=200, label='Yassir', date='2026-12-11',
+        )
+        r = self.client.get(reverse('report-summary'), {'month': '2026-12'})
+        self.assertEqual(r.status_code, status.HTTP_200_OK)
+        self.assertEqual(float(r.data['income']), 700.0)
+        self.assertEqual(float(r.data['expense']), 200.0)
+        self.assertEqual(float(r.data['net']), 500.0)
+
+    def test_report_by_category(self):
+        wallet = self.make_wallet()
+        cat = Category.objects.create(name_ar='نقل', name_fr='Transport')
+        Transaction.objects.create(
+            user=self.user, wallet=wallet, category=cat, type='expense',
+            amount=300, label='Bus', date='2026-12-10',
+        )
+        Transaction.objects.create(
+            user=self.user, wallet=wallet, type='expense',
+            amount=100, label='Divers', date='2026-12-10',
+        )
+        r = self.client.get(reverse('report-by-category'), {'month': '2026-12'})
+        self.assertEqual(float(r.data['total_expense']), 400.0)
+        self.assertEqual(len(r.data['categories']), 2)
+        self.assertEqual(r.data['categories'][0]['percentage'], 75.0)
+
+    def test_report_evolution_returns_requested_months(self):
+        r = self.client.get(reverse('report-evolution'), {'months': 3})
+        self.assertEqual(r.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(r.data['months']), 3)
+
+    def test_reports_isolated_per_user(self):
+        wallet = self.make_wallet(user=self.other)
+        Transaction.objects.create(
+            user=self.other, wallet=wallet, type='income',
+            amount=999, label='X', date='2026-12-10',
+        )
+        r = self.client.get(reverse('report-summary'), {'month': '2026-12'})
+        self.assertEqual(float(r.data['income']), 0.0)
+
+
