@@ -13,8 +13,8 @@ https://docs.djangoproject.com/en/6.1/ref/settings/
 from pathlib import Path
 import environ
 from datetime import timedelta
-
-
+from celery.schedules import crontab
+import sys
 env = environ.Env()
 environ.Env.read_env()
 
@@ -132,12 +132,26 @@ MAILERS = {
 # Custom user model
 AUTH_USER_MODEL = 'users.User'
 
+
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': (
         'rest_framework_simplejwt.authentication.JWTAuthentication',
     ),
     'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',
+    'DEFAULT_THROTTLE_CLASSES': [
+        'rest_framework.throttling.AnonRateThrottle',
+        'rest_framework.throttling.UserRateThrottle',
+    ],
+    'DEFAULT_THROTTLE_RATES': {
+        'anon': '60/min',
+        'user': '300/min',
+        'auth': '10/min',
+    },
 }
+
+if 'test' in sys.argv:
+    REST_FRAMEWORK['DEFAULT_THROTTLE_CLASSES'] = []
+
 
 SPECTACULAR_SETTINGS = {
     'TITLE': 'Mizan API',
@@ -149,7 +163,7 @@ SIMPLE_JWT = {
     'REFRESH_TOKEN_LIFETIME': timedelta(days=7),
 }
 
-from celery.schedules import crontab
+
 
 CELERY_BROKER_URL = env('CELERY_BROKER_URL', default='redis://redis:6379/0')
 CELERY_TIMEZONE = 'Africa/Algiers'
@@ -166,3 +180,5 @@ CELERY_BEAT_SCHEDULE = {
     },
 
 }
+
+

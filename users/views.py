@@ -6,6 +6,7 @@ from django.contrib.auth.tokens import default_token_generator
 from django.core.mail import send_mail
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
+from .throttles import AuthRateThrottle
 
 from .models import User
 from .serializers import (
@@ -16,8 +17,16 @@ from .serializers import (
 )
 
 
+from rest_framework_simplejwt.views import TokenObtainPairView
+
+
+class LoginView(TokenObtainPairView):
+    throttle_classes = [AuthRateThrottle]
+
 class RegisterView(APIView):
     permission_classes = [permissions.AllowAny]
+    throttle_classes = [AuthRateThrottle]
+
     @extend_schema(request=RegisterSerializer, responses={201: RegisterSerializer})
 
     def post(self, request):
@@ -47,6 +56,8 @@ class ProfileView(APIView):
 
 class PasswordResetRequestView(APIView):
     permission_classes = [permissions.AllowAny]
+    throttle_classes = [AuthRateThrottle]
+
 
     @extend_schema(request=PasswordResetRequestSerializer, responses={200: None})
     def post(self, request):
@@ -68,6 +79,8 @@ class PasswordResetRequestView(APIView):
 
 class PasswordResetConfirmView(APIView):
     permission_classes = [permissions.AllowAny]
+    throttle_classes = [AuthRateThrottle]
+
 
     @extend_schema(request=PasswordResetConfirmSerializer, responses={200: None})
     def post(self, request):

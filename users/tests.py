@@ -7,15 +7,21 @@ from django.contrib.auth.tokens import default_token_generator
 from django.core import mail
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
-
+from unittest.mock import patch
+from django.core.cache import cache
+from .throttles import AuthRateThrottle
 
 class AuthTests(APITestCase):
+  
     def setUp(self):
+       
+        cache.clear()
         self.user_data = {
             'username': 'testuser',
             'email': 'testuser@example.com',
             'password': 'Mizan@2026test',
         }
+
 
     def test_register_success(self):
         response = self.client.post(reverse('register'), self.user_data)
@@ -115,3 +121,18 @@ class AuthTests(APITestCase):
         data = {**self._reset_params(user), 'new_password': '123'}
         r = self.client.post(reverse('password-reset-confirm'), data)
         self.assertEqual(r.status_code, status.HTTP_400_BAD_REQUEST)
+
+
+  
+    def test_login_rate_limited(self):
+     
+
+        self.addCleanup(cache.clear)
+        with patch.object(AuthRateThrottle, 'get_rate', return_value='3/min'):
+            codes = [
+                self.client.post(reverse('login'), {
+                    'username': 'x', 'password': 'y',
+                }).status_code
+                for _ in range(5)
+            ]
+        self.assertIn(status.HTTP_429_TOO_MANY_REQUESTS, codes)
