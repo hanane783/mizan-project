@@ -8,5 +8,7 @@ python-dateutil
 celery
 redis
 packaging
+gunicorn
+
 
 
