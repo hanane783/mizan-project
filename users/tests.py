@@ -3,6 +3,10 @@ from rest_framework import status
 from rest_framework.test import APITestCase
 
 from .models import User
+from django.contrib.auth.tokens import default_token_generator
+from django.core import mail
+from django.utils.encoding import force_bytes
+from django.utils.http import urlsafe_base64_encode
 
 
 class AuthTests(APITestCase):
@@ -64,3 +68,50 @@ class AuthTests(APITestCase):
         response = self.client.patch(reverse('profile'), {'language': 'ar'})
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data['language'], 'ar')
+
+    def _reset_params(self, user):
+        return {
+            'uid': urlsafe_base64_encode(force_bytes(user.pk)),
+            'token': default_token_generator.make_token(user),
+        }
+
+    def test_password_reset_request_sends_email(self):
+        User.objects.create_user(**self.user_data)
+        r = self.client.post(
+            reverse('password-reset'), {'email': 'testuser@example.com'}
+        )
+        self.assertEqual(r.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(mail.outbox), 1)
+
+    def test_password_reset_unknown_email_same_response(self):
+        r = self.client.post(
+            reverse('password-reset'), {'email': 'nobody@example.com'}
+        )
+        self.assertEqual(r.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_password_reset_confirm_success(self):
+        user = User.objects.create_user(**self.user_data)
+        data = {**self._reset_params(user), 'new_password': 'NewPass@2026x'}
+        r = self.client.post(reverse('password-reset-confirm'), data)
+        self.assertEqual(r.status_code, status.HTTP_200_OK)
+        user.refresh_from_db()
+        self.assertTrue(user.check_password('NewPass@2026x'))
+
+    def test_password_reset_token_single_use(self):
+        user = User.objects.create_user(**self.user_data)
+        data = {**self._reset_params(user), 'new_password': 'NewPass@2026x'}
+        self.client.post(reverse('password-reset-confirm'), data)
+        r = self.client.post(reverse('password-reset-confirm'), data)
+        self.assertEqual(r.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_password_reset_invalid_token_or_weak_password(self):
+        user = User.objects.create_user(**self.user_data)
+        r = self.client.post(reverse('password-reset-confirm'), {
+            'uid': self._reset_params(user)['uid'],
+            'token': 'bad-token', 'new_password': 'NewPass@2026x',
+        })
+        self.assertEqual(r.status_code, status.HTTP_400_BAD_REQUEST)
+        data = {**self._reset_params(user), 'new_password': '123'}
+        r = self.client.post(reverse('password-reset-confirm'), data)
+        self.assertEqual(r.status_code, status.HTTP_400_BAD_REQUEST)
