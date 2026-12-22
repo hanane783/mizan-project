@@ -154,8 +154,15 @@ from celery.schedules import crontab
 CELERY_BROKER_URL = env('CELERY_BROKER_URL', default='redis://redis:6379/0')
 CELERY_TIMEZONE = 'Africa/Algiers'
 CELERY_BEAT_SCHEDULE = {
-    'process-recurring-payments': {
+
+        'process-recurring-payments': {
         'task': 'finance.tasks.process_recurring_payments',
         'schedule': crontab(hour=0, minute=5),
     },
+
+        'send-payment-reminders': {
+        'task': 'finance.tasks.send_payment_reminders',
+        'schedule': crontab(hour=8, minute=0),
+    },
+
 }

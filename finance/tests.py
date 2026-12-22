@@ -1,6 +1,7 @@
 from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APITestCase
+from .alerts import check_due_payment_reminders
 
 from users.models import User
 
@@ -402,3 +403,29 @@ class FinanceTests(APITestCase):
         self.assertTrue(r.data['is_read'])
         r = self.client.get(reverse('notification-list'), {'unread': 'true'})
         self.assertEqual(len(r.data), 0)
+
+
+    def test_payment_reminder_created_for_tomorrow(self):
+        wallet = self.make_wallet()
+        RecurringPayment.objects.create(
+            user=self.user, wallet=wallet, type='expense', amount=30000,
+            label='Loyer', frequency='monthly', next_due_date=date(2026, 12, 26),
+        )
+        n = check_due_payment_reminders(today=date(2026, 12, 25))
+        self.assertEqual(n, 1)
+        self.assertEqual(Notification.objects.get().kind, 'payment_due')
+
+    def test_payment_reminder_not_duplicated_or_inactive(self):
+        wallet = self.make_wallet()
+        RecurringPayment.objects.create(
+            user=self.user, wallet=wallet, type='expense', amount=100,
+            label='A', frequency='monthly', next_due_date=date(2026, 12, 26),
+        )
+        RecurringPayment.objects.create(
+            user=self.user, wallet=wallet, type='expense', amount=100,
+            label='B', frequency='monthly', next_due_date=date(2026, 12, 26),
+            is_active=False,
+        )
+        check_due_payment_reminders(today=date(2026, 12, 25))
+        check_due_payment_reminders(today=date(2026, 12, 25))
+        self.assertEqual(Notification.objects.count(), 1)

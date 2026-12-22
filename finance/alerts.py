@@ -1,6 +1,8 @@
 from django.db.models import Sum
+from datetime import date, timedelta
 
-from .models import Budget, Notification, Transaction
+from .models import Budget, Notification, RecurringPayment, Transaction
+
 
 
 def budget_spent(budget):
@@ -50,4 +52,30 @@ def check_budget_alerts(user, year, month):
             )
             if is_new:
                 created += 1
+    return created
+
+
+def check_due_payment_reminders(today=None, days_ahead=1):
+    """ينشئ إشعار تذكير للدفعات النشطة التي موعدها بعد days_ahead أيام."""
+    today = today or date.today()
+    target = today + timedelta(days=days_ahead)
+    payments = RecurringPayment.objects.filter(
+        is_active=True, next_due_date=target
+    )
+    created = 0
+    for p in payments:
+        _, is_new = Notification.objects.get_or_create(
+            user=p.user,
+            dedupe_key=f'payment_due:{p.id}:{target.isoformat()}',
+            defaults={
+                'kind': 'payment_due',
+                'title': 'Échéance proche',
+                'message': (
+                    f'{p.label} : {p.amount} DZD prévu le '
+                    f'{target.isoformat()}.'
+                ),
+            },
+        )
+        if is_new:
+            created += 1
     return created
