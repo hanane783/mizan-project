@@ -134,3 +134,32 @@ class RecurringPayment(models.Model):
 
     def __str__(self):
         return f"{self.label} ({self.frequency})"
+
+
+
+class Notification(models.Model):
+    KINDS = [
+        ('budget_80', 'Budget 80%'),
+        ('budget_100', 'Budget 100%'),
+        ('payment_due', 'Échéance proche'),
+    ]
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='notifications',
+    )
+    kind = models.CharField(max_length=20, choices=KINDS)
+    title = models.CharField(max_length=255)
+    message = models.TextField()
+    dedupe_key = models.CharField(max_length=100)
+    is_read = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ('user', 'dedupe_key')
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return self.title
+

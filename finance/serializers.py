@@ -3,7 +3,7 @@ from django.db.models import Q, Sum
 from rest_framework import serializers
 
 
-from .models import Budget, Category, Transaction,RecurringPayment, Wallet
+from .models import Budget, Category, Transaction,RecurringPayment,  Notification, Wallet
 
 
 
@@ -151,3 +151,10 @@ class RecurringPaymentSerializer(serializers.ModelSerializer):
         if category is not None and category.user_id not in (None, user.id):
             raise serializers.ValidationError("Catégorie invalide.")
         return category
+
+
+class NotificationSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Notification
+        fields = ('id', 'kind', 'title', 'message', 'is_read', 'created_at')
+        read_only_fields = ('id', 'kind', 'title', 'message', 'created_at')

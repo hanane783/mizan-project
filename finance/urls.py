@@ -18,6 +18,10 @@ from .views import (
     BudgetDetailView,
     RecurringPaymentDetailView,
     RecurringPaymentListView,
+    NotificationDetailView,
+    NotificationListView,
+    NotificationReadAllView,
+
 
 
     
@@ -40,6 +44,9 @@ urlpatterns = [
     path('reports/evolution/', ReportEvolutionView.as_view(), name='report-evolution'),
     path('recurring/', RecurringPaymentListView.as_view(), name='recurring-list'),
     path('recurring/<int:pk>/', RecurringPaymentDetailView.as_view(), name='recurring-detail'),
+    path('notifications/', NotificationListView.as_view(), name='notification-list'),
+    path('notifications/read-all/', NotificationReadAllView.as_view(), name='notification-read-all'),
+    path('notifications/<int:pk>/', NotificationDetailView.as_view(), name='notification-detail'),
 
 
 

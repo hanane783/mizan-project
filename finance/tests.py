@@ -9,7 +9,8 @@ from datetime import date
 
 from .models import RecurringPayment
 from .recurring import next_date, process_due_payments
-
+from .alerts import check_budget_alerts
+from .models import Notification
 
 class FinanceTests(APITestCase):
     def setUp(self):
@@ -343,3 +344,61 @@ class FinanceTests(APITestCase):
         )
         self.assertEqual(process_due_payments(today=date(2026, 12, 25)), 0)
 
+
+
+    def _budget_with_spent(self, amount, spent):
+        from .models import Budget
+        wallet = self.make_wallet()
+        Budget.objects.create(user=self.user, amount=amount, month='2026-12-01')
+        Transaction.objects.create(
+            user=self.user, wallet=wallet, type='expense',
+            amount=spent, label='X', date='2026-12-10',
+        )
+
+    def test_alert_80_percent(self):
+        self._budget_with_spent(1000, 850)
+        self.assertEqual(check_budget_alerts(self.user, 2026, 12), 1)
+        self.assertEqual(Notification.objects.get().kind, 'budget_80')
+
+    def test_alert_100_percent_creates_both(self):
+        self._budget_with_spent(1000, 1200)
+        self.assertEqual(check_budget_alerts(self.user, 2026, 12), 2)
+
+    def test_alert_not_duplicated(self):
+        self._budget_with_spent(1000, 850)
+        check_budget_alerts(self.user, 2026, 12)
+        check_budget_alerts(self.user, 2026, 12)
+        self.assertEqual(Notification.objects.count(), 1)
+
+    def test_no_alert_below_80(self):
+        self._budget_with_spent(1000, 500)
+        self.assertEqual(check_budget_alerts(self.user, 2026, 12), 0)
+
+    def test_alert_created_on_transaction_post(self):
+        from .models import Budget
+        wallet = self.make_wallet()
+        Budget.objects.create(user=self.user, amount=1000, month='2026-12-01')
+        self.client.post(reverse('transaction-list'), {
+            'wallet': wallet.id, 'type': 'expense', 'amount': '900',
+            'label': 'Gros achat', 'date': '2026-12-10',
+        })
+        self.assertEqual(Notification.objects.filter(user=self.user).count(), 1)
+
+    def test_notifications_api(self):
+        Notification.objects.create(
+            user=self.user, kind='budget_80', title='T', message='M',
+            dedupe_key='k1',
+        )
+        Notification.objects.create(
+            user=self.other, kind='budget_80', title='T', message='M',
+            dedupe_key='k2',
+        )
+        r = self.client.get(reverse('notification-list'))
+        self.assertEqual(len(r.data), 1)
+        nid = r.data[0]['id']
+        r = self.client.patch(
+            reverse('notification-detail', args=[nid]), {'is_read': True}
+        )
+        self.assertTrue(r.data['is_read'])
+        r = self.client.get(reverse('notification-list'), {'unread': 'true'})
+        self.assertEqual(len(r.data), 0)

@@ -8,10 +8,20 @@ from rest_framework import permissions, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .models import Budget, Category, RecurringPayment, Transaction, Wallet
+from .alerts import check_budget_alerts
+
+from .models import (
+    Budget,
+    Category,
+    Notification,
+    RecurringPayment,
+    Transaction,
+    Wallet,
+)
 from .serializers import (
     BudgetSerializer,
     CategorySerializer,
+    NotificationSerializer,
     RecurringPaymentSerializer,
     TransactionSerializer,
     WalletSerializer,
@@ -158,7 +168,11 @@ class TransactionListView(APIView):
             data=request.data, context={'request': request}
         )
         serializer.is_valid(raise_exception=True)
-        serializer.save(user=request.user)
+        transaction = serializer.save(user=request.user)
+        if transaction.type == 'expense':
+            check_budget_alerts(
+                request.user, transaction.date.year, transaction.date.month
+            )
         return Response(serializer.data, status=status.HTTP_201_CREATED)
 
 class TransactionDetailView(APIView):
@@ -183,8 +197,12 @@ class TransactionDetailView(APIView):
             partial=True,
             context={'request': request},
         )
-        serializer.is_valid(raise_exception=True)
-        serializer.save()
+        serializer.is_valid(raise_exception=True) 
+        transaction = serializer.save()
+        if transaction.type == 'expense':
+            check_budget_alerts(
+                request.user, transaction.date.year, transaction.date.month
+            )
         return Response(serializer.data)
 
     @extend_schema(responses={204: None})
@@ -315,3 +333,45 @@ class RecurringPaymentDetailView(APIView):
         item = self.get_item(request, pk)
         item.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+
+
+class NotificationListView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    @extend_schema(
+        parameters=[
+            OpenApiParameter('unread', bool, description='true = non lues seulement'),
+        ],
+        responses=NotificationSerializer(many=True),
+    )
+    def get(self, request):
+        items = Notification.objects.filter(user=request.user)
+        if request.query_params.get('unread') == 'true':
+            items = items.filter(is_read=False)
+        serializer = NotificationSerializer(items, many=True)
+        return Response(serializer.data)
+
+
+class NotificationDetailView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    @extend_schema(request=NotificationSerializer, responses=NotificationSerializer)
+    def patch(self, request, pk):
+        item = get_object_or_404(Notification, pk=pk, user=request.user)
+        serializer = NotificationSerializer(item, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(serializer.data)
+
+
+class NotificationReadAllView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    @extend_schema(request=None, responses={200: None})
+    def post(self, request):
+        updated = Notification.objects.filter(
+            user=request.user, is_read=False
+        ).update(is_read=True)
+        return Response({'updated': updated})
