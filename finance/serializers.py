@@ -1,9 +1,19 @@
 
+from datetime import date
+
 from django.db.models import Q, Sum
 from rest_framework import serializers
 
-
-from .models import Budget, Category, Transaction,RecurringPayment,  Notification, Wallet
+from .models import (
+    Budget,
+    Category,
+    Contribution,
+    Notification,
+    RecurringPayment,
+    SavingsGoal,
+    Transaction,
+    Wallet,
+)
 
 
 
@@ -158,3 +168,87 @@ class NotificationSerializer(serializers.ModelSerializer):
         model = Notification
         fields = ('id', 'kind', 'title', 'message', 'is_read', 'created_at')
         read_only_fields = ('id', 'kind', 'title', 'message', 'created_at')
+
+
+
+
+class ContributionSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Contribution
+        fields = ('id', 'amount', 'date', 'created_at')
+        read_only_fields = ('id', 'created_at')
+
+    def validate_amount(self, value):
+        if value <= 0:
+            raise serializers.ValidationError("Le montant doit être positif.")
+        return value
+
+
+class SavingsGoalSerializer(serializers.ModelSerializer):
+    saved = serializers.SerializerMethodField()
+    remaining = serializers.SerializerMethodField()
+    percentage = serializers.SerializerMethodField()
+    monthly_needed = serializers.SerializerMethodField()
+    projected_date = serializers.SerializerMethodField()
+
+    class Meta:
+        model = SavingsGoal
+        fields = (
+            'id', 'name', 'target_amount', 'target_date', 'created_at',
+            'saved', 'remaining', 'percentage', 'monthly_needed',
+            'projected_date',
+        )
+        read_only_fields = ('id', 'created_at')
+
+    def _saved(self, obj):
+        return obj.contributions.aggregate(total=Sum('amount'))['total'] or 0
+
+    def get_saved(self, obj):
+        return self._saved(obj)
+
+    def get_remaining(self, obj):
+        return max(obj.target_amount - self._saved(obj), 0)
+
+    def get_percentage(self, obj):
+        if obj.target_amount == 0:
+            return 0
+        return min(round(float(self._saved(obj)) / float(obj.target_amount) * 100, 1), 100.0)
+
+    def get_monthly_needed(self, obj):
+        """المبلغ الشهري المطلوب للوصول للهدف في تاريخه."""
+        remaining = self.get_remaining(obj)
+        if remaining == 0:
+            return 0
+        today = date.today()
+        months = (obj.target_date.year - today.year) * 12 + (
+            obj.target_date.month - today.month
+        )
+        if months <= 0:
+            return remaining
+        return round(float(remaining) / months, 2)
+
+    def get_projected_date(self, obj):
+        """تاريخ الوصول المتوقع حسب متوسط المساهمة الشهرية (بدون ذكاء اصطناعي)."""
+        remaining = self.get_remaining(obj)
+        if remaining == 0:
+            return date.today().isoformat()
+        first = obj.contributions.order_by('date').first()
+        saved = self._saved(obj)
+        if not first or saved <= 0:
+            return None
+        today = date.today()
+        months_elapsed = max(
+            (today.year - first.date.year) * 12 + (today.month - first.date.month) + 1,
+            1,
+        )
+        monthly_avg = float(saved) / months_elapsed
+        months_left = int(-(-float(remaining) // monthly_avg))  # تقريب للأعلى
+        total = today.month - 1 + months_left
+        year = today.year + total // 12
+        month = total % 12 + 1
+        return date(year, month, 1).isoformat()
+
+    def validate_target_amount(self, value):
+        if value <= 0:
+            raise serializers.ValidationError("Le montant doit être positif.")
+        return value

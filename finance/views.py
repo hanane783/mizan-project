@@ -10,24 +10,27 @@ from rest_framework.views import APIView
 
 from .alerts import check_budget_alerts
 
+
 from .models import (
     Budget,
     Category,
+    Contribution,
     Notification,
     RecurringPayment,
+    SavingsGoal,
     Transaction,
     Wallet,
 )
 from .serializers import (
     BudgetSerializer,
     CategorySerializer,
+    ContributionSerializer,
     NotificationSerializer,
     RecurringPaymentSerializer,
+    SavingsGoalSerializer,
     TransactionSerializer,
     WalletSerializer,
 )
-
-
 
 
 class WalletListView(APIView):
@@ -375,3 +378,73 @@ class NotificationReadAllView(APIView):
             user=request.user, is_read=False
         ).update(is_read=True)
         return Response({'updated': updated})
+
+
+
+class SavingsGoalListView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    @extend_schema(responses=SavingsGoalSerializer(many=True))
+    def get(self, request):
+        goals = SavingsGoal.objects.filter(user=request.user).order_by('target_date')
+        return Response(SavingsGoalSerializer(goals, many=True).data)
+
+    @extend_schema(request=SavingsGoalSerializer, responses={201: SavingsGoalSerializer})
+    def post(self, request):
+        serializer = SavingsGoalSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        serializer.save(user=request.user)
+        return Response(serializer.data, status=status.HTTP_201_CREATED)
+
+
+class SavingsGoalDetailView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get_goal(self, request, pk):
+        return get_object_or_404(SavingsGoal, pk=pk, user=request.user)
+
+    @extend_schema(responses=SavingsGoalSerializer)
+    def get(self, request, pk):
+        return Response(SavingsGoalSerializer(self.get_goal(request, pk)).data)
+
+    @extend_schema(request=SavingsGoalSerializer, responses=SavingsGoalSerializer)
+    def patch(self, request, pk):
+        goal = self.get_goal(request, pk)
+        serializer = SavingsGoalSerializer(goal, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(serializer.data)
+
+    @extend_schema(responses={204: None})
+    def delete(self, request, pk):
+        self.get_goal(request, pk).delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class ContributionListView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    @extend_schema(responses=ContributionSerializer(many=True))
+    def get(self, request, pk):
+        goal = get_object_or_404(SavingsGoal, pk=pk, user=request.user)
+        items = goal.contributions.order_by('-date', '-id')
+        return Response(ContributionSerializer(items, many=True).data)
+
+    @extend_schema(request=ContributionSerializer, responses={201: ContributionSerializer})
+    def post(self, request, pk):
+        goal = get_object_or_404(SavingsGoal, pk=pk, user=request.user)
+        serializer = ContributionSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        serializer.save(goal=goal)
+        return Response(serializer.data, status=status.HTTP_201_CREATED)
+
+
+class ContributionDetailView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    @extend_schema(responses={204: None})
+    def delete(self, request, pk, contribution_id):
+        goal = get_object_or_404(SavingsGoal, pk=pk, user=request.user)
+        item = get_object_or_404(Contribution, pk=contribution_id, goal=goal)
+        item.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)

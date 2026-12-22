@@ -163,3 +163,31 @@ class Notification(models.Model):
     def __str__(self):
         return self.title
 
+
+class SavingsGoal(models.Model):
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='savings_goals',
+    )
+    name = models.CharField(max_length=100)
+    target_amount = models.DecimalField(max_digits=12, decimal_places=2)
+    target_date = models.DateField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return self.name
+
+
+class Contribution(models.Model):
+    goal = models.ForeignKey(
+        SavingsGoal,
+        on_delete=models.CASCADE,
+        related_name='contributions',
+    )
+    amount = models.DecimalField(max_digits=12, decimal_places=2)
+    date = models.DateField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"{self.goal.name} +{self.amount}"

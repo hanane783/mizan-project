@@ -21,6 +21,11 @@ from .views import (
     NotificationDetailView,
     NotificationListView,
     NotificationReadAllView,
+    ContributionDetailView,
+    ContributionListView,
+    SavingsGoalDetailView,
+    SavingsGoalListView,
+
 
 
 
@@ -47,6 +52,11 @@ urlpatterns = [
     path('notifications/', NotificationListView.as_view(), name='notification-list'),
     path('notifications/read-all/', NotificationReadAllView.as_view(), name='notification-read-all'),
     path('notifications/<int:pk>/', NotificationDetailView.as_view(), name='notification-detail'),
+    path('goals/', SavingsGoalListView.as_view(), name='goal-list'),
+    path('goals/<int:pk>/', SavingsGoalDetailView.as_view(), name='goal-detail'),
+    path('goals/<int:pk>/contributions/', ContributionListView.as_view(), name='contribution-list'),
+    path('goals/<int:pk>/contributions/<int:contribution_id>/', ContributionDetailView.as_view(), name='contribution-detail'),
+
 
 
 

@@ -5,7 +5,7 @@ from .alerts import check_due_payment_reminders
 
 from users.models import User
 
-from .models import Category, Transaction, Wallet
+from .models import Category, Transaction, Wallet,Contribution, SavingsGoal
 from datetime import date
 
 from .models import RecurringPayment
@@ -429,3 +429,80 @@ class FinanceTests(APITestCase):
         check_due_payment_reminders(today=date(2026, 12, 25))
         check_due_payment_reminders(today=date(2026, 12, 25))
         self.assertEqual(Notification.objects.count(), 1)
+
+
+
+    def test_create_goal_and_contribution(self):
+        r = self.client.post(reverse('goal-list'), {
+            'name': 'Voyage', 'target_amount': '100000',
+            'target_date': '2027-12-01',
+        })
+        self.assertEqual(r.status_code, status.HTTP_201_CREATED)
+        gid = r.data['id']
+        r = self.client.post(
+            reverse('contribution-list', args=[gid]),
+            {'amount': '10000', 'date': '2026-12-21'},
+        )
+        self.assertEqual(r.status_code, status.HTTP_201_CREATED)
+        r = self.client.get(reverse('goal-detail', args=[gid]))
+        self.assertEqual(float(r.data['saved']), 10000.0)
+        self.assertEqual(float(r.data['remaining']), 90000.0)
+        self.assertEqual(r.data['percentage'], 10.0)
+
+    def test_goal_without_contributions_has_no_projection(self):
+        goal = SavingsGoal.objects.create(
+            user=self.user, name='G', target_amount=1000,
+            target_date='2027-12-01',
+        )
+        r = self.client.get(reverse('goal-detail', args=[goal.id]))
+        self.assertIsNone(r.data['projected_date'])
+
+    def test_goal_completed_percentage_capped(self):
+        goal = SavingsGoal.objects.create(
+            user=self.user, name='G', target_amount=1000,
+            target_date='2027-12-01',
+        )
+        Contribution.objects.create(goal=goal, amount=1500, date='2026-12-01')
+        r = self.client.get(reverse('goal-detail', args=[goal.id]))
+        self.assertEqual(r.data['percentage'], 100.0)
+        self.assertEqual(float(r.data['remaining']), 0.0)
+
+    def test_negative_goal_or_contribution_rejected(self):
+        r = self.client.post(reverse('goal-list'), {
+            'name': 'X', 'target_amount': '-1', 'target_date': '2027-12-01',
+        })
+        self.assertEqual(r.status_code, status.HTTP_400_BAD_REQUEST)
+        goal = SavingsGoal.objects.create(
+            user=self.user, name='G', target_amount=1000,
+            target_date='2027-12-01',
+        )
+        r = self.client.post(
+            reverse('contribution-list', args=[goal.id]),
+            {'amount': '-5', 'date': '2026-12-21'},
+        )
+        self.assertEqual(r.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_cannot_access_other_user_goal(self):
+        goal = SavingsGoal.objects.create(
+            user=self.other, name='Secret', target_amount=1000,
+            target_date='2027-12-01',
+        )
+        r = self.client.get(reverse('goal-detail', args=[goal.id]))
+        self.assertEqual(r.status_code, status.HTTP_404_NOT_FOUND)
+        r = self.client.post(
+            reverse('contribution-list', args=[goal.id]),
+            {'amount': '10', 'date': '2026-12-21'},
+        )
+        self.assertEqual(r.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_delete_contribution(self):
+        goal = SavingsGoal.objects.create(
+            user=self.user, name='G', target_amount=1000,
+            target_date='2027-12-01',
+        )
+        c = Contribution.objects.create(goal=goal, amount=100, date='2026-12-01')
+        r = self.client.delete(
+            reverse('contribution-detail', args=[goal.id, c.id])
+        )
+        self.assertEqual(r.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertEqual(Contribution.objects.count(), 0)
