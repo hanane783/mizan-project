@@ -70,9 +70,9 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
 
 ### 🚀 التشغيل السريع
 
-1. أنشئي ملف .env في جذر المشروع (نفس محتوى القسم الإنجليزي أعلاه).
+1. أنشئ ملف .env في جذر المشروع .
 
-2. شغّلي الأوامر:
+2. شغّل الأوامر:
 
 ```bash
 
@@ -104,4 +104,4 @@ docker compose run --rm web python manage.py test
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
 ```
-> ⚠️ لازم `DEBUG=False` `SECRET_KEY` قوي `ALLOWED_HOSTS``وCSRF_TRUSTED_ORIGINS`. لا ترفعي .env أبداً.  
+> ⚠️ لازم `DEBUG=False` `SECRET_KEY` قوي `ALLOWED_HOSTS``وCSRF_TRUSTED_ORIGINS`. لا ترفع .env أبداً.  
