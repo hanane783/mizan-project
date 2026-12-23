@@ -3,3 +3,5 @@ pycache/
 *.pyc
 db.sqlite3
 .venv/
+backups/
+celerybeat-schedule*
